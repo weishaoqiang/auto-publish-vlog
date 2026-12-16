@@ -3,6 +3,7 @@ import { api } from "./api";
 import { ElMessage } from "element-plus";
 export const useWorkspace = defineStore("workspace", {
   state: () => ({
+    aiJobs: [],
     contents: [],
     plans: [],
     catalog: [],

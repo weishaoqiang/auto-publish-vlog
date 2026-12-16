@@ -55,7 +55,7 @@ async function copy() {
       />
     </div>
     <p class="assist-note">
-      一键投稿会将图文上传到 Edge
+      一键投稿会将图文上传到专用浏览器
       当前登录的抖音账号，首次使用请扫码。最后由你在抖音确认发布。
     </p>
     <el-table

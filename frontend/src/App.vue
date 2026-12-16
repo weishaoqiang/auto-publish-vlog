@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, computed } from "vue";
 import { useRouter } from "vue-router";
 import { useWorkspace } from "./shared/store";
 import { PictureFilled, Plus } from "@element-plus/icons-vue";
+const trial = location.port === "18764";
 const links = useRouter().options.routes;
 const store = useWorkspace();
 const due = computed(
@@ -19,7 +20,9 @@ onUnmounted(() => clearInterval(timer));
   <div class="layout">
     <aside>
       <div class="brand">
-        <el-icon><PictureFilled /></el-icon>拾光
+        <el-icon><PictureFilled /></el-icon>拾光<el-tag v-if="trial"
+          >试用</el-tag
+        >
       </div>
       <el-menu router :default-active="$route.path">
         <el-menu-item v-for="link in links" :key="link.path" :index="link.path"
@@ -44,6 +47,12 @@ onUnmounted(() => clearInterval(timer));
           >新建图文</el-button
         >
       </header>
+      <el-alert
+        v-if="trial"
+        title="独立试用库 · 与正式工作台分开保存，不支持投稿。正式使用请重启原工作台。"
+        :closable="false"
+        style="margin-bottom: 16px"
+      />
       <router-view v-if="store.loaded" :key="$route.fullPath" />
     </main>
   </div>

@@ -2,12 +2,14 @@
 
 from typing import Literal
 
+import ai_writer
 import backup
 import catalog
 import contents
 import legacy
 import publishing
 import schedules
+import video
 from core import BusinessError, data, engine, now, one, require, transaction
 from creation import Draft, generate
 from fastapi import FastAPI, HTTPException, Request, UploadFile
@@ -15,9 +17,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
+from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 app = FastAPI(title="拾光本地服务")
+app.include_router(video.router)
 origins = ["http://127.0.0.1:18763", "http://localhost:18763"]
 app.add_middleware(
     CORSMiddleware,
@@ -63,6 +67,7 @@ def health():
 def workspace():
     with Session(engine) as db:
         return dict(
+            aiJobs=ai_writer.listing(db),
             contents=contents.listing(db),
             plans=schedules.listing(db),
             runs=schedules.logs(db),
@@ -190,7 +195,12 @@ def importOld(items: list[dict]):
 
 
 @app.post(api + "/assistant/prepare/{key}")
-def fill_assistant(request: Request, key: str, version: int):
+def fill_assistant(
+    request: Request,
+    key: str,
+    version: int,
+    channel: Literal["chrome", "msedge"] = "chrome",
+):
     import assistant_browser as browser
 
     require(request.headers.get("origin") in origins, "仅允许工作台操作", 403)
@@ -209,4 +219,29 @@ def fill_assistant(request: Request, key: str, version: int):
                 "buffer": catalog.poster(draft.topic),
             }
         ]
-    return browser.run(browser.submit, (key, version), draft, files)
+    return browser.run(browser.submit, (key, version), draft, files, channel)
+
+
+class AIRequest(BaseModel):
+    brief: ai_writer.Brief
+    due: int | None = None
+    daily: bool = False
+
+
+@app.post(api + "/ai/jobs")
+def create_ai(item: AIRequest, request: Request):
+    require(request.headers.get("origin") in origins, "仅允许工作台操作", 403)
+    require(not item.daily or item.due, "每日计划需要开始时间")
+    require(item.due is None or item.due > now(), "请选择未来时间")
+    with transaction() as db:
+        return ai_writer.enqueue(db, item.brief, item.due or now(), item.daily)
+
+
+@app.post(api + "/ai/jobs/{key}/cancel")
+def cancel_ai(key: str, request: Request):
+    require(request.headers.get("origin") in origins, "仅允许工作台操作", 403)
+    with transaction() as db:
+        require(one(db, "ai_jobs", key)["state"] == "待创作", "任务已开始或已结束")
+        db.execute(
+            text("UPDATE ai_jobs SET state='已取消',daily=0 WHERE id=:id"), {"id": key}
+        )

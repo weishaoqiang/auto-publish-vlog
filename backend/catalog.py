@@ -87,7 +87,7 @@ def removeImage(key):
         require(
             not rows(
                 db,
-                "SELECT 1 FROM versions WHERE instr(payload,:id)>0 UNION SELECT 1 FROM schedules WHERE instr(payload,:id)>0",
+                "SELECT 1 FROM versions WHERE instr(payload,:id)>0 UNION SELECT 1 FROM schedules WHERE instr(payload,:id)>0 UNION SELECT 1 FROM ai_jobs WHERE state IN ('待创作','创作中') AND instr(brief,:id)>0",
                 id=key,
             ),
             "素材已有稿件或计划引用",
@@ -117,3 +117,4 @@ def materials(db):
 
 def entries(db):
     return rows(db, "SELECT * FROM catalog ORDER BY rowid DESC")
+

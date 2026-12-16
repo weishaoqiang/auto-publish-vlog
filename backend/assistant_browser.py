@@ -1,4 +1,4 @@
-"""Single local Edge session. Only the user can submit the post."""
+"""Independent local Chrome and Edge sessions. Only the user can submit the post."""
 
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
@@ -9,7 +9,8 @@ from playwright.sync_api import Error, sync_playwright
 
 pool = ThreadPoolExecutor(max_workers=1)
 busy = Lock()
-driver = context = None
+driver = None
+contexts = {}
 editors = {}
 upload_url = "https://creator.douyin.com/creator-micro/content/upload"
 used = set()
@@ -24,34 +25,55 @@ def run(action, *args):
         busy.release()
 
 
-def open_editor():
-    global driver, context
+def new_context(channel):
+    folder = ".douyin-chrome-profile" if channel == "chrome" else ".douyin-profile"
+    return driver.chromium.launch_persistent_context(
+        str(root / folder),
+        channel=channel,
+        headless=False,
+        chromium_sandbox=True,
+        timeout=20000,
+    )
+
+
+def get_page(channel):
+    context = contexts.get(channel)
+    if context and context.pages:
+        try:
+            return context.new_page()
+        except Error:
+            contexts.pop(channel, None)
+    context = new_context(channel)
+    contexts[channel] = context
+    return context.pages[0] if context.pages else context.new_page()
+
+
+def open_editor(channel="chrome"):
+    global driver
     try:
         if not driver:
             driver = sync_playwright().start()
-        if context and context.pages:
-            try:
-                page = context.new_page()
-            except Error:
-                context = None
-        if not context or not context.pages:
-            context = driver.chromium.launch_persistent_context(
-                str(root / ".douyin-profile"),
-                channel="msedge",
-                headless=False,
-                chromium_sandbox=True,
-                timeout=20000,
-            )
-            used.clear()
-            page = context.pages[0]
-
+        try:
+            page = get_page(channel)
+        except Error as exc:
+            # Only fall back for a missing executable, never a locked profile or failed login.
+            if channel != "chrome" or not any(
+                reason in str(exc).lower()
+                for reason in (
+                    "not found at",
+                    "executable doesn't exist",
+                    "executable does not exist",
+                )
+            ):
+                raise
+            page = get_page("msedge")
         page.set_default_timeout(4000)
         page.goto(upload_url, wait_until="commit", timeout=20000)
         page.bring_to_front()
         return page
     except Error:
         raise BusinessError(
-            "无法打开抖音，请检查 Edge 和网络，关闭占用专用浏览器的其他实例。"
+            "无法打开抖音，请检查 Chrome 或 Edge 安装及网络，关闭占用专用浏览器的其他实例。"
         )
 
 
@@ -62,7 +84,7 @@ def prepare(page):
             page.get_by_text("发布视频", exact=True).first
         ).first.wait_for(state="visible", timeout=180000)
     except Error:
-        raise BusinessError("未检测到登录完成，请在 Edge 登录后重新点击一键投稿。")
+        raise BusinessError("未检测到登录完成，请在投稿浏览器登录后重新点击一键投稿。")
     if urlsplit(page.url).path.rstrip("/") != "/creator-micro/content/upload":
         page.goto(upload_url, wait_until="domcontentloaded", timeout=20000)
     require(page.url.startswith(upload_url), "未进入抖音投稿页，请检查登录状态")
@@ -75,7 +97,8 @@ def prepare(page):
         raise BusinessError("未能切换到发布图文，请检查登录状态、弹窗或网络。")
 
 
-def submit(identity, draft, files):
+def submit(identity, draft, files, channel="chrome"):
+    identity = (channel, identity)
     previous = editors.get(identity)
     if previous:
         try:
@@ -84,7 +107,7 @@ def submit(identity, draft, files):
                 return "此稿已尝试上传，已切回原页面。请检查内容，如需重试请先关闭该投稿标签页。"
         except Error:
             pass
-    page = open_editor()
+    page = open_editor(channel)
     try:
         prepare(page)
         return fill(page, draft, files)

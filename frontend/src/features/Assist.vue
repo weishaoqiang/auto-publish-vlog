@@ -1,5 +1,6 @@
 <script>
 import { ref } from "vue";
+const trial = location.port === "18764";
 const active = ref("");
 </script>
 <script setup>
@@ -14,13 +15,20 @@ async function prepare() {
   message.value = "";
   const notice = ElMessage({
     message:
-      "正在打开抖音并准备图文。如需登录，请在 Edge 中扫码，登录后将自动继续。",
+      "正在打开抖音并准备图文。如需登录，请在投稿窗口扫码，登录后将自动继续。",
     duration: 0,
     showClose: true,
   });
   try {
     message.value = await api.post(
-      "/assistant/prepare/" + row.id + "?version=" + row.version,
+      "/assistant/prepare/" +
+        row.id +
+        "?version=" +
+        row.version +
+        "&channel=" +
+        (localStorage.getItem("douyinBrowser") === "msedge"
+          ? "msedge"
+          : "chrome"),
     );
     ElMessage({ message: message.value, duration: 11000, showClose: true });
   } catch (e) {
@@ -35,13 +43,13 @@ async function prepare() {
 <template>
   <div :class="{ assist: !compact }">
     <p v-if="!compact">
-      将图片、标题和正文上传到专用 Edge
+      将图片、标题和正文上传到专用浏览器
       当前登录的抖音账号。扫码后自动继续，最后由你确认发布。
     </p>
     <el-button
       type="primary"
       :size="compact ? 'small' : 'default'"
-      :disabled="!!active"
+      :disabled="!!active || trial"
       :loading="active === item.id"
       @click="prepare"
       >{{ active === item.id ? "准备中" : "一键投稿" }}</el-button

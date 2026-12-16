@@ -1,4 +1,12 @@
 <script setup>
+import { ref } from "vue";
+const channel = ref(
+  localStorage.getItem("douyinBrowser") === "msedge" ? "msedge" : "chrome",
+);
+function saveBrowser(value) {
+  localStorage.setItem("douyinBrowser", value);
+  ElMessage.success("已保存，下次一键投稿时生效");
+}
 import { ElMessageBox, ElMessage } from "element-plus";
 import { useWorkspace } from "../shared/store";
 import { api } from "../shared/api";
@@ -33,12 +41,30 @@ async function importOld({ file }) {
 <template>
   <section>
     <h2>本地工作台</h2>
-    <p>生成方式　 本地文案模板与山景海报</p>
-    <p>发布方式　 抖音手动投稿</p>
+    <p>生成方式　 Codex（唯一已启用的模型）及本地模板</p>
+    <p>发布方式　 抖音辅助投稿，最后由你确认发布</p>
     <p>任务进程　 {{ store.worker ? "正常运行" : "未收到心跳，请重新启动" }}</p>
     <el-divider />
+    <h2>投稿浏览器</h2>
+    <el-radio-group
+      v-model="channel"
+      @change="saveBrowser"
+      aria-label="投稿浏览器"
+    >
+      <el-radio-button value="chrome">Google Chrome（默认）</el-radio-button>
+      <el-radio-button value="msedge">Microsoft Edge</el-radio-button>
+    </el-radio-group>
+    <p>
+      未安装 Chrome 时自动使用
+      Edge。两个浏览器分别保存抖音登录状态，首次使用请扫码。
+    </p>
+    <p>选择保存在当前工作台浏览器中，不影响日常浏览窗口。</p>
+    <el-divider />
     <h2>数据管理</h2>
-    <p>备份包含 SQLite 数据库与图片素材。旧版用户可先在原页面导出任务。</p>
+    <p>
+      备份包含
+      数据库、图片、原始视频和导出的成品。旧版用户可先在原页面导出任务。
+    </p>
     <div class="line">
       <el-button type="primary" @click="backup">下载备份</el-button
       ><el-upload

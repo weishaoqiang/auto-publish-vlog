@@ -21,7 +21,10 @@ def backup():
         dest.close()
         with zipfile.ZipFile(target, "w") as archive:
             archive.write(snapshot, "app.db")
-            for row in rows(db, "SELECT filename FROM materials"):
+            for row in rows(
+                db,
+                "SELECT filename FROM materials UNION SELECT filename FROM clips UNION SELECT thumb FROM clips UNION SELECT filename FROM renders WHERE filename IS NOT NULL UNION SELECT filename FROM tracks",
+            ):
                 archive.write(storage / row["filename"], "storage/" + row["filename"])
     return target
 
@@ -43,7 +46,16 @@ def restore(path):
                 require(
                     not con.execute("PRAGMA foreign_key_check").fetchall(), "关联损坏"
                 )
-                for (name,) in con.execute("SELECT filename FROM materials"):
+                files = "SELECT filename FROM materials"
+                if con.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='clips'"
+                ).fetchone():
+                    files += " UNION SELECT filename FROM clips UNION SELECT thumb FROM clips UNION SELECT filename FROM renders WHERE filename IS NOT NULL"
+                if con.execute(
+                    "SELECT 1 FROM sqlite_master WHERE name='tracks'"
+                ).fetchone():
+                    files += " UNION SELECT filename FROM tracks"
+                for (name,) in con.execute(files):
                     require(Path(name).name == name, "无效文件名")
                     archive.extract("storage/" + name, stage)
             finally:
