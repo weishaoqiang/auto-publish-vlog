@@ -1,0 +1,50 @@
+<script setup>
+import { onMounted, onUnmounted, computed } from "vue";
+import { useRouter } from "vue-router";
+import { useWorkspace } from "./shared/store";
+import { PictureFilled, Plus } from "@element-plus/icons-vue";
+const links = useRouter().options.routes;
+const store = useWorkspace();
+const due = computed(
+  () => store.contents.filter((i) => i.state === "待发布").length,
+);
+let timer;
+onMounted(() => {
+  store.refresh();
+  timer = setInterval(() => store.refresh(), 10000);
+});
+onUnmounted(() => clearInterval(timer));
+</script>
+<template>
+  <div class="layout">
+    <aside>
+      <div class="brand">
+        <el-icon><PictureFilled /></el-icon>拾光
+      </div>
+      <el-menu router :default-active="$route.path">
+        <el-menu-item v-for="link in links" :key="link.path" :index="link.path"
+          ><el-icon><component :is="link.meta.icon" /></el-icon
+          >{{ link.meta.title }}</el-menu-item
+        >
+      </el-menu>
+      <div class="health">
+        <i :class="{ online: store.worker }"></i
+        >{{ store.worker ? "本地任务服务运行中" : "等待任务服务" }}
+      </div>
+    </aside>
+    <main>
+      <header>
+        <h1>{{ $route.meta.title }}</h1>
+        <el-button text @click="$router.push('/contents?state=待发布')"
+          >{{ due }} 条待发布</el-button
+        ><el-button
+          :icon="Plus"
+          type="primary"
+          @click="$router.push('/?new=' + Date.now())"
+          >新建图文</el-button
+        >
+      </header>
+      <router-view v-if="store.loaded" :key="$route.fullPath" />
+    </main>
+  </div>
+</template>

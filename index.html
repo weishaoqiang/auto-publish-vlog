@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾光 · 图文工作台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f9;color:#202332;font:14px/1.6 "Microsoft YaHei",sans-serif}
+header{background:white;border-bottom:1px solid #e7e8ee}
+header div,main{width:min(1100px,94%);margin:auto}
+header div,.row,nav,article{display:flex;align-items:center;gap:12px}
+header div{height:68px;font-size:19px;font-weight:bold}
+header small{margin-left:auto;font-size:13px;color:#35836c}
+svg{background:#5750df;border-radius:11px;padding:7px}
+nav{margin:26px 0 20px}
+h1,h2,p{margin:0}
+h1{font-size:25px;margin-right:auto}
+h2{font-size:17px}
+button,a,select,input,textarea{font:inherit;border-radius:9px;border:1px solid #dedfe8;background:white;color:inherit;padding:10px 14px}
+button,a,select{cursor:pointer;text-decoration:none}
+button:hover,a:hover{border-color:#6359e8;color:#5145cb}
+.primary{background:#574ae3;color:white!important;border-color:transparent;font-weight:bold}
+.primary:hover{background:#4437cb}
+.soft{background:#efedff;color:#5547cf;border-color:transparent}
+.grid{display:grid;grid-template-columns:1.45fr 1fr;gap:22px;align-items:start}
+section,aside,dialog{border:1px solid #e4e6ed;border-radius:17px;background:white;padding:24px;box-shadow:0 3px 10px #20204004}
+label{display:block;font-weight:bold;margin:16px 0 6px}
+input,textarea{display:block;width:100%;font-weight:normal;outline-color:#6254e3}
+textarea{resize:vertical}
+small,.muted{font-size:13px;color:#74798c;font-weight:normal}
+.between{justify-content:space-between}
+.wrap{flex-wrap:wrap}
+#upload{width:100%;border:1px dashed #bbb9df;color:#564cbd;background:#fafaff;margin-top:12px;padding:15px}
+hr{border:none;border-top:1px solid #ececf2;margin:20px 0}
+#preview{max-width:320px;margin:18px auto 0;overflow-wrap:anywhere}
+#cover{width:100%;aspect-ratio:3/4;object-fit:contain;display:block;background:#f2f2f7;border-radius:13px}
+#caption{white-space:pre-wrap}
+#thumbs{display:flex;gap:7px;overflow:auto;margin-top:10px}
+#thumbs button{padding:2px;line-height:0}
+#thumbs img,article img{width:48px;height:56px;object-fit:cover;border-radius:6px}
+#thumbs .selected{border:2px solid #564ae1}
+h3{margin:12px 0 5px}
+#queue{margin:22px 0 40px}
+article{border-top:1px solid #eee;margin-top:14px;padding-top:14px;flex-wrap:wrap}
+article div{flex:1;min-width:120px;overflow-wrap:anywhere}
+dialog{width:min(460px,96%);color:inherit}
+dialog::backdrop{background:#18193766}
+#notice{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#212139;color:white;padding:12px 22px;border-radius:10px;z-index:4}
+#status{color:#5a50d6}
+@media(max-width:760px){.grid{grid-template-columns:1fr}section,aside{padding:16px}h1{font-size:20px}nav{flex-wrap:wrap}.row{flex-wrap:wrap}header div{font-size:16px}}
+</style>
+<header><div><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><rect x="2" y="3" width="20" height="18" rx="4"/><circle cx="8" cy="9" r="2"/><path d="M3 18l6-5 4 3 4-6 5 6"/></svg>拾光 <span class="muted">图文工作台</span><small>● 本地模式</small></div></header>
+<main>
+<nav><h1>创作图文</h1><a href="#queue" id="count">任务列表</a><button id="reset">＋ 新建图文</button></nav>
+<div class="grid">
+<section>
+<div class="row between"><h2>创作素材</h2><button class="soft" id="example">填入示例</button></div>
+<label for="topic">宣传主题</label><input id="topic" maxlength="60" placeholder="例如：周末山野徒步">
+<label for="facts">亮点与详情 <small>每行一个要点</small></label>
+<textarea rows="3" id="facts" placeholder="写下时间、地点、产品特点或活动信息"></textarea>
+<input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple style="display:none">
+<button id="upload">＋ 添加图片　<small>JPG / PNG / WebP · 最多 9 张</small></button>
+<small id="hint">未添加图片时，自动用主题制作山景海报</small>
+<div id="thumbs"></div>
+<div id="tools" hidden><button id="first">设为首图</button> <button id="remove">移除选中图</button></div>
+<hr>
+<div class="row between"><h2>图文文案</h2><div class="row"><select id="style" aria-label="文案风格"><option>日常分享</option><option>活动邀约</option><option>简洁介绍</option></select><button class="soft" id="generate">✦ 生成文案</button></div></div>
+<label for="title">标题</label><input id="title" maxlength="100" placeholder="可直接填写或使用本地模板生成">
+<label for="body">正文与话题</label><textarea rows="5" id="body" placeholder="写点想分享的内容…"></textarea>
+<hr>
+<div class="row wrap"><button id="save">保存草稿</button><button id="later">定时生成</button><button class="primary" id="schedule">审核并排期</button></div>
+</section>
+<aside>
+<div class="row between"><h2>图文预览</h2><span class="muted" id="page"></span></div>
+<div id="preview"><img id="cover" alt="当前配图"><h3 id="headline"></h3><p id="caption"></p></div>
+<hr>
+<div class="row wrap"><button id="copy">复制图文文案</button><button id="download">下载当前图</button><a href="https://creator.douyin.com/" target="_blank" rel="noreferrer">打开抖音 ↗</a></div>
+</aside></div>
+<section id="queue"><div class="row between"><h2>任务列表</h2><strong id="status"></strong></div>
+<p class="muted">按电脑本地时间执行。请保持页面打开，错过的任务会在重新打开时补处理。到点提醒后，请手动在抖音发布。</p>
+<div id="list"></div><button id="exportOld">导出旧版任务</button></section>
+</main>
+<dialog id="dialog"><form id="form"><h2 id="action"></h2><p id="details" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:36vh;overflow:auto;margin:14px 0"></p>
+<input required type="datetime-local" id="time" aria-label="执行时间"><hr>
+<div class="row between"><button type="button" id="cancel">取消</button><button class="primary">确认安排</button></div></form></dialog>
+<div id="notice" hidden role="status"></div>
+<script src="app.js"></script>
+</html>

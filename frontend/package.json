@@ -1,0 +1,18 @@
+{
+  "dependencies": {
+    "@element-plus/icons-vue": "^2.3.2",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "axios": "^1.22.0",
+    "element-plus": "^2.14.9",
+    "pinia": "^4.1.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.3",
+    "vue": "^3.5.47",
+    "vue-router": "^4.6.5"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite"
+  },
+  "type": "module"
+}
