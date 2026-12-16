@@ -38,8 +38,15 @@ onUnmounted(() => clearInterval(timer));
     <main>
       <header>
         <h1>{{ $route.meta.title }}</h1>
+        <el-button
+          v-if="store.videoDue"
+          type="warning"
+          plain
+          @click="$router.push('/video-posts?state=待发布')"
+          >{{ store.videoDue }} 条视频待发布</el-button
+        >
         <el-button text @click="$router.push('/contents?state=待发布')"
-          >{{ due }} 条待发布</el-button
+          >{{ due }} 条图文待发布</el-button
         ><el-button
           :icon="Plus"
           type="primary"

@@ -1,4 +1,5 @@
 .venv/
+.venv-py310-backup/
 node_modules/
 dist/
 data/

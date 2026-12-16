@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, onUnmounted } from "vue";
 import { ElMessage, ElMessageBox } from "element-plus";
+import MusicTrack from "./MusicTrack.vue";
 import { api, base } from "../shared/api";
 import { useWorkspace } from "../shared/store";
 const props = defineProps(["edit", "templates", "tracks", "clock", "player"]);
@@ -9,8 +10,7 @@ const store = useWorkspace();
 const selected = ref(""),
   uploading = ref(false),
   making = ref(false),
-  preview = ref(""),
-  audio = ref(null);
+  preview = ref("");
 const current = computed(() =>
   props.templates.find((t) => t.id === selected.value),
 );
@@ -98,6 +98,8 @@ async function apply() {
   }
   emit("replace", {
     ...t,
+    post_body: e.post_body,
+    post_topics: e.post_topics,
     clip: e.clip,
     start: e.start,
     end: e.end,
@@ -115,35 +117,19 @@ async function upload({ file }) {
     form.append("file", file);
     const id = await api.post("/video/tracks", form);
     emit("refresh");
-    if (target === props.edit) target.music = id;
+    if (target === props.edit) choose(id);
   } finally {
     uploading.value = false;
   }
 }
-function sync() {
-  const a = audio.value,
-    p = props.player;
-  if (!a || !p || !a.duration) return;
-  const t = Math.max(0, p.currentTime - props.edit.start) % a.duration;
-  if (Math.abs(t - a.currentTime) > 0.3) a.currentTime = t;
-  a.volume = props.edit.music_volume / 100;
-  if (p.paused) a.pause();
-  else if (a.paused) a.play().catch(() => {});
+function choose(id) {
+  Object.assign(props.edit, {
+    music: id || "",
+    music_start: 0,
+    music_end: null,
+    music_muted: false,
+  });
 }
-watch(() => [props.clock, props.edit.music_volume], sync);
-watch(
-  () => props.player,
-  (p, _, cleanup) => {
-    if (!p) return;
-    for (const event of ["play", "pause", "seeked"])
-      p.addEventListener(event, sync);
-    cleanup(() => {
-      for (const event of ["play", "pause", "seeked"])
-        p.removeEventListener(event, sync);
-    });
-  },
-  { immediate: true },
-);
 function clear() {
   if (preview.value) URL.revokeObjectURL(preview.value);
   preview.value = "";
@@ -224,30 +210,29 @@ function take() {
       >
     </div>
     <el-select
-      v-model="edit.music"
+      :model-value="edit.music"
+      @change="choose"
       placeholder="不添加背景音乐"
       clearable
       :value-on-clear="''"
       ><el-option v-for="t in tracks" :key="t.id" :label="t.name" :value="t.id"
     /></el-select>
     <template v-if="track">
-      <audio
-        ref="audio"
-        loop
-        preload="auto"
-        :src="base + '/video/tracks/' + track.id"
-        @loadedmetadata="sync"
-      ></audio>
+      <MusicTrack
+        :key="track.id"
+        :edit="edit"
+        :clock="clock"
+        :player="player"
+        :url="base + '/video/tracks/' + track.id"
+        @seek="emit('seek', $event)"
+      />
       <div class="line">
         配乐音量<el-slider v-model="edit.music_volume" style="width: 52%" />{{
           edit.music_volume
         }}%
       </div>
     </template>
-    <small
-      >播放原片时同步试听。短音乐自动循环，导出时片尾淡出。仅上传有使用权的音频，最大
-      50 MB。</small
-    >
+    <small>播放原片时同步试听。仅上传有使用权的音频，最大 50 MB。</small>
     <el-divider />
     <div class="line">
       <h2>封面制作</h2>

@@ -51,8 +51,17 @@ class Caption(BaseModel):
 
 
 class Edit(BaseModel):
+    post_body: str = Field(default="", max_length=1000)
+    post_topics: str = Field(default="", max_length=1000)
     music: str = ""
     music_volume: int = Field(default=20, ge=0, le=100)
+    music_start: float = Field(default=0, ge=0, le=900)
+    music_end: float | None = Field(default=None, gt=0, le=900)
+    music_at: float = Field(default=0, ge=0, le=900)
+    music_loop: bool = True
+    music_muted: bool = False
+    fade_in: float = Field(default=0, ge=0, le=900)
+    fade_out: float | None = Field(default=None, ge=0, le=900)
     cover: Cover = Field(default_factory=Cover)
     model_config = ConfigDict(allow_inf_nan=False)
     clip: str
@@ -183,6 +192,24 @@ def media(
         )
 
 
+def music_range(item, path):
+    info = ff([*source(path), "-t", "0", "-f", "null", "-"], storage, 30)
+    match = re.search(r"Duration: (\d+):(\d+):([\d.]+)", info)
+    require(match, "无法读取配乐长度")
+    h, m, s = map(float, match.groups())
+    length = h * 3600 + m * 60 + s
+    end = item.music_end or length
+    require(
+        end <= length + 0.025 and min(end, length) > item.music_start + 0.001,
+        "请检查原曲选段起止时间",
+    )
+    room = item.end - item.start - item.music_at
+    require(room >= 0.001, "配乐入场时间必须早于成片结束")
+    segment = min(end, length) - item.music_start
+    span = room if item.music_loop else min(room, segment)
+    return segment, span
+
+
 @router.post("/renders")
 def submit(item: Edit):
     with transaction() as db:
@@ -192,7 +219,7 @@ def submit(item: Edit):
             "请检查裁剪范围，至少保留 0.1 秒",
         )
         if item.music:
-            one(db, "tracks", item.music)
+            music_range(item, storage / one(db, "tracks", item.music)["filename"])
         for idx, c in enumerate(item.captions):
             require(
                 not any(
@@ -262,18 +289,32 @@ def render(clip, item, dest):
         inputs = []
         filters += "[v]"
         audio = ["-map", "0:a:0?", "-af", f"volume={item.volume / 100}"]
-        if item.music:
+        if item.music and not item.music_muted and item.music_volume:
             with Session(engine) as db:
                 track = storage / one(db, "tracks", item.music)["filename"]
-            inputs = ["-stream_loop", "-1", *source(track)]
+            inputs = source(track)
+            segment, span = music_range(item, track)
             info = ff(
                 [*source(storage / clip["filename"]), "-t", "0", "-f", "null", "-"],
                 folder,
                 30,
             )
             duration = item.end - item.start
-            fade = min(0.5, duration / 3)
-            filters += f";[1:a:0]asetpts=PTS-STARTPTS,volume={item.music_volume / 100},afade=t=out:st={duration - fade}:d={fade}[bgm]"
+            attack = min(item.fade_in, span)
+            release = min(
+                item.fade_out if item.fade_out is not None else min(0.5, span / 3),
+                span - attack,
+            )
+            samples = round(segment * 44100)
+            filters += f";[1:a:0]atrim=start_sample={round(item.music_start * 44100)},asetpts=PTS-STARTPTS,apad=whole_len={samples},atrim=end_sample={samples}"
+            if item.music_loop and segment < span:
+                filters += f",aloop=loop=-1:size={samples}"
+            filters += f",atrim=end_sample={round(span * 44100)},asetpts=N/SR/TB,volume={item.music_volume / 100}"
+            if attack:
+                filters += f",afade=t=in:ns={round(attack * 44100) or 1}"
+            if release:
+                filters += f",afade=t=out:ss={round((span - release) * 44100)}:ns={round(release * 44100) or 1}"
+            filters += f",adelay={round(item.music_at * 1000)}:all=1,apad=whole_len={round(duration * 44100)},asetpts=N/SR/TB[bgm]"
             name = "[bgm]"
             if re.search(r"Stream #0:\d+[^\n]*: Audio:", info) and item.volume:
                 filters += f";[0:a:0]asetpts=PTS-STARTPTS,volume={item.volume / 100}[orig];[bgm][orig]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=0[mix]"
@@ -435,6 +476,8 @@ def save_template(data: Template):
     )
     key = data.id or uid()
     with transaction() as db:
+        if item.music:
+            music_range(item, storage / one(db, "tracks", item.music)["filename"])
         if data.id:
             one(db, "video_templates", key)
         require(
@@ -453,7 +496,9 @@ def save_template(data: Template):
             {
                 "id": key,
                 "name": data.name,
-                "settings": item.model_dump_json(exclude={"clip"}),
+                "settings": item.model_dump_json(
+                    exclude={"clip", "post_body", "post_topics"}
+                ),
             },
         )
     return key

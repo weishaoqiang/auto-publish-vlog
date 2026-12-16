@@ -4,6 +4,7 @@ import { ElMessage } from "element-plus";
 import { VideoPlay, Upload, Download, Plus } from "@element-plus/icons-vue";
 import { api, base, dateText } from "../shared/api";
 import VideoExtras from "./VideoExtras.vue";
+import VideoCopy from "./VideoCopy.vue";
 const tracks = ref([]),
   templates = ref([]);
 const clips = ref([]),
@@ -49,6 +50,11 @@ function select(c, settings) {
   const e = edit.value;
   e.music ??= "";
   e.music_volume ??= 20;
+  e.music_start ??= 0;
+  e.music_at ??= 0;
+  e.music_loop ??= true;
+  e.music_muted ??= false;
+  e.fade_in ??= 0;
   e.cover ??= {
     time: e.start,
     title: "",
@@ -416,7 +422,7 @@ async function render() {
           edit.volume
         }}%
       </div>
-      <el-divider />
+      <VideoCopy :key="source.id" :edit="edit" :duration="length" />
       <div class="line">
         <h2>分时文字</h2>
         <el-button
@@ -507,6 +513,11 @@ async function render() {
           >复用设置</el-button
         >
         <template v-if="j.filename"
+          ><el-button
+            link
+            type="primary"
+            @click="$router.push('/video-posts?id=' + j.id)"
+            >运营审核</el-button
           ><el-button link type="primary" @click="result = j.id"
             >预览成品</el-button
           ><a :href="url('result', j.id) + '?download=true'"

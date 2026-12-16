@@ -18,6 +18,7 @@ body {
   grid-template-columns: 210px minmax(0, 1fr);
 }
 aside {
+  overflow-y: auto;
   background: white;
   border-right: 1px solid #e7e9f1;
   padding: 24px 14px;
@@ -62,9 +63,7 @@ header,
   margin-right: 12px !important;
 }
 .health {
-  position: absolute;
-  bottom: 28px;
-  left: 28px;
+  margin: 26px 0 0 14px;
   font-size: 13px;
   color: #68748a;
 }

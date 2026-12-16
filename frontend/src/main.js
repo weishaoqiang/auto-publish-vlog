@@ -10,6 +10,8 @@ import Editor from "./features/Editor.vue";
 import Dashboard from "./features/Dashboard.vue";
 import Studio from "./features/Studio.vue";
 import Video from "./features/Video.vue";
+import VideoPosts from "./features/VideoPosts.vue";
+import { Film } from "@element-plus/icons-vue";
 import { VideoCamera, MagicStick, DataBoard } from "@element-plus/icons-vue";
 import Library from "./features/Library.vue";
 import Contents from "./features/Contents.vue";
@@ -29,6 +31,7 @@ const routes = [
   ["/ai", Studio, "AI 创作", MagicStick],
   ["/", Editor, "图文创作", EditPen],
   ["/video", Video, "视频创作", VideoCamera],
+  ["/video-posts", VideoPosts, "视频运营", Film],
   ["/contents", Contents, "内容管理", Files],
   ["/library", Library, "素材中心", Picture],
   ["/tasks", Tasks, "任务管理", Clock],

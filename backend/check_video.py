@@ -123,8 +123,138 @@ def run():
         assert not video.library()["templates"]
         with zipfile.ZipFile(backup.backup()) as archive:
             assert len(archive.namelist()) == 7
-        engine.dispose()
+        try:
+            check_music(video, backup, Path(td), UploadFile, key)
+        finally:
+            engine.dispose()
         print("video OK")
+
+
+def check_music(video, backup, folder, upload, original):
+    from array import array
+    import subprocess
+
+    def samples(path):
+        return array(
+            "h",
+            subprocess.check_output(
+                [
+                    video.imageio_ffmpeg.get_ffmpeg_exe(),
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    str(path),
+                    "-ac",
+                    "1",
+                    "-ar",
+                    "8000",
+                    "-f",
+                    "s16le",
+                    "-",
+                ]
+            ),
+        )
+
+    def tone(data, second, expected):
+        part = data[int(second * 8000) : int(second * 8000) + 4000]
+        assert len(part) == 4000
+        if not expected:
+            assert max(map(abs, part)) < 30
+            return
+        hz = 2 * sum(a < 0 <= b for a, b in zip(part, part[1:]))
+        assert abs(hz - expected) < 10, (second, hz)
+
+    silent = folder / "silent.mp4"
+    video.ff(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            "color=s=160x90:r=10:d=20",
+            "-c:v",
+            "libx264",
+            str(silent),
+        ],
+        folder,
+        30,
+    )
+    with silent.open("rb") as f:
+        clip = video.upload(upload(f, filename=silent.name))
+    song = folder / "markers.wav"
+    video.ff(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=f=220:d=45",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=f=880:d=16",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=f=660:d=2",
+            "-filter_complex",
+            "concat=n=3:v=0:a=1",
+            str(song),
+        ],
+        folder,
+        30,
+    )
+    with song.open("rb") as f:
+        music = video.upload_track(upload(f, filename=song.name))
+    edit = video.Edit(
+        clip=clip,
+        start=0,
+        end=20,
+        captions=[],
+        music=music,
+        music_at=3,
+        music_start=45,
+        music_end=62,
+        music_loop=False,
+        fade_in=0.1,
+        fade_out=0.2,
+    )
+
+    def export():
+        video.submit(edit)
+        video.tick()
+        row = video.library()["jobs"][0]
+        assert row["state"] == "已完成", row
+        return samples(video.storage / row["filename"])
+
+    data = export()
+    assert abs(len(data) - 160000) < 300
+    tone(data, 2.4, 0)
+    tone(data, 3.2, 880)
+    tone(data, 19.1, 660)
+    video.save_template(video.Template(name="音轨", settings=edit))
+    saved = backup.backup()
+    video.delete_template(video.library()["templates"][0]["id"])
+    backup.restore(saved)
+    assert video.library()["templates"][0]["settings"] == edit.model_dump(
+        exclude={"clip", "post_body", "post_topics"}
+    )
+    edit.clip = original
+    edit.end = 3
+    edit.music_at = 0.5
+    edit.music_end = 46
+    edit.volume = 0
+    data = export()
+    tone(data, 0.7, 880)
+    tone(data, 2, 0)
+    edit.volume = 100
+    tone(export(), 2, 440)
+    edit.music_loop = True
+    edit.volume = 0
+    tone(export(), 2.1, 880)
+    edit.volume = 100
+    edit.music_muted = True
+    tone(export(), 1, 440)
+    edit.music = ""
+    tone(export(), 1, 440)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ import legacy
 import publishing
 import schedules
 import video
+import video_copy
+import video_posts
 from core import BusinessError, data, engine, now, one, require, transaction
 from creation import Draft, generate
 from fastapi import FastAPI, HTTPException, Request, UploadFile
@@ -22,6 +24,8 @@ from sqlalchemy.orm import Session
 
 app = FastAPI(title="拾光本地服务")
 app.include_router(video.router)
+app.include_router(video_copy.router)
+app.include_router(video_posts.router)
 origins = ["http://127.0.0.1:18763", "http://localhost:18763"]
 app.add_middleware(
     CORSMiddleware,
@@ -43,6 +47,12 @@ async def localOnly(request: Request, call_next):
 
 @app.exception_handler(RequestValidationError)
 async def invalid(request, err):
+    if request.url.path.startswith("/api/v1/video-posts/"):
+        return JSONResponse(
+            {"detail": "请检查标题（最多 30 字）、正文、话题和排期时间"}, 422
+        )
+    if request.url.path.startswith("/api/v1/video/copy/"):
+        return JSONResponse({"detail": "请检查镜头描述、创作要求、字数和分段时间"}, 422)
     return JSONResponse({"detail": "请检查必填项、主题长度及图片数量"}, 422)
 
 
@@ -67,6 +77,7 @@ def health():
 def workspace():
     with Session(engine) as db:
         return dict(
+            videoDue=video_posts.due_count(db),
             aiJobs=ai_writer.listing(db),
             contents=contents.listing(db),
             plans=schedules.listing(db),
@@ -192,6 +203,19 @@ def importOld(items: list[dict]):
         return legacy.importOld(items)
     except (KeyError, ValueError, IndexError, TypeError, AttributeError):
         raise HTTPException(422, "旧版数据格式无效，请重新导出")
+
+
+@app.post(api + "/assistant/video/{key}")
+def assist_video(
+    request: Request,
+    key: str,
+    version: int,
+    channel: Literal["chrome", "msedge"],
+    token: str = "",
+    in_browser: bool = False,
+):
+    require(request.headers.get("origin") in origins, "仅允许工作台操作", 403)
+    return video_posts.assist(key, version, channel, token, in_browser)
 
 
 @app.post(api + "/assistant/prepare/{key}")

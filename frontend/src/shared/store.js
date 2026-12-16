@@ -4,6 +4,7 @@ import { ElMessage } from "element-plus";
 export const useWorkspace = defineStore("workspace", {
   state: () => ({
     aiJobs: [],
+    videoDue: 0,
     contents: [],
     plans: [],
     catalog: [],
@@ -25,8 +26,11 @@ export const useWorkspace = defineStore("workspace", {
         due > this.contents.filter((c) => c.state === "待发布").length
       )
         ElMessage.success("有图文到达发布时间");
+      if (this.loaded && data.videoDue > this.videoDue)
+        ElMessage.success("有视频到达发布时间");
+      const total = due + (data.videoDue || 0);
       document.title =
-        (due ? "(" + due + " 待发布) " : "") + "拾光 · 图文工作台";
+        (total ? "(" + total + " 待发布) " : "") + "拾光 · 工作台";
       this.$patch({ ...data, loaded: true });
     },
     async save(url, payload) {
